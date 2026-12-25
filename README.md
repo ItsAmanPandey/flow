@@ -6,6 +6,15 @@
 
 ![Flow tray menu with the recording, transcribing and polishing overlays](docs/flow.png)
 
+## Why use Flow?
+
+- **Dictate offline.** The installer includes speech recognition and Light cleanup. You can disconnect from the internet before your first dictation.
+- **Leave room for other apps.** Light uses at most two cleanup threads by default. Optimized can choose a larger model when your CPU and available memory allow it.
+- **Keep control of the wording.** Use your own editing instructions, import a compatible GGUF model or turn cleanup off to keep the original recognized words.
+- **Recover a missed insertion.** If you switch windows, Flow stops typing. Copy the last result from the tray, or retrieve the original if an edit changed your meaning.
+
+[Explore the architecture](#architecture) · [Compare cleanup modes](#choose-a-cleanup-model) · [Troubleshoot dictation](#recover-text-and-troubleshoot)
+
 ## Install and try it
 
 1. Download **Flow-Setup-x64.exe** from the link above. The GitHub source archives are for building the app yourself.
@@ -26,6 +35,16 @@ Get-FileHash .\Flow-Setup-x64.exe -Algorithm SHA256
 ![Flow Setup welcome screen describing the offline installation and optional Qwen download](docs/setup.jpg)
 
 </details>
+
+## Architecture
+
+![Flow records microphone audio while Ctrl and Space are held. Phonon transcribes the audio. Flow checks the edited text or keeps the original, then verifies window focus before insertion.](docs/architecture.png)
+
+**While you speak**, the [Windows tray app](Flow.cs) records audio in memory and starts the [Phonon worker](worker.py). After 1.1 seconds, Flow can also start loading the cleanup model if Smart Cleanup is on and enough memory is available. The workers can load in parallel. Editing waits for the transcript.
+
+**When you release the keys**, Phonon returns the recognized text. With Smart Cleanup enabled, the [selected local model](Models.cs) edits that text. If the worker fails or Flow detects a repetitive or unusually short rewrite, it keeps the original. Accepted edits go through [list and punctuation formatting](Release.cs).
+
+**Before typing**, Flow checks the result for excessive repetition and confirms the original window is still active. If the original transcript itself repeats excessively, Flow holds it for review under **Copy original transcript**. The model workers exit after each dictation.
 
 ## Choose a cleanup model
 
