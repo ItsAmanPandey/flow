@@ -29,9 +29,9 @@ Get-FileHash .\Flow-Setup-x64.exe -Algorithm SHA256
 
 ## Choose a cleanup model
 
-Double-click the desktop shortcut or select **Cleanup models** in the tray. **Light** is the default on a new installation. The screenshot shows an existing installation with Qwen selected.
+Double-click the desktop shortcut or select **Cleanup models** in the tray. **Light** is the default on a new installation. This example shows Qwen selected with custom writing instructions.
 
-<img src="docs/settings.jpg" alt="Flow settings with Advanced selected, both model selectors, Import GGUF buttons, CPU controls and writing instructions" width="472">
+<img src="docs/settings.png" alt="Flow settings with Advanced selected, both model selectors, Import GGUF buttons, CPU controls and writing instructions" width="470">
 
 | Mode | What it does | When to use it |
 | --- | --- | --- |
