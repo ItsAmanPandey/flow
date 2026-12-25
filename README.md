@@ -1,47 +1,126 @@
-# Flow for Windows x64
+# Flow
 
-Local push-to-talk dictation. Use Flow-Setup-x64.exe from a release when available, or follow the build instructions below. Setup includes the runtime and both Light models. No account, API key or separate Python install is required.
+**Hold Ctrl + Space, speak, and release to type.** Flow is a Windows dictation app that runs speech recognition and optional text cleanup on your CPU. The included models work offline. You can use it without an account, an API key or a separate Python installation.
 
-## First dictation
+**[Download Flow for Windows x64 (EXE, 715 MB)](https://github.com/ItsAmanPandey/flow/releases/latest/download/Flow-Setup-x64.exe)** · [Release notes](https://github.com/ItsAmanPandey/flow/releases) · [Report an issue](https://github.com/ItsAmanPandey/flow/issues)
 
-1. Run setup and choose whether to launch Flow at sign-in.
-2. Open Flow settings, leave Light selected and click Save. Flow stays in the notification area. The desktop and Start menu shortcuts reopen settings.
-3. Click in a text field. Hold Ctrl + Space, speak, then release to insert text. Keep the field focused until insertion finishes. Press Esc to cancel. Recording stops automatically at 45 seconds.
+![Flow tray menu with the recording, transcribing and polishing overlays](docs/flow.png)
 
-Allow desktop microphone access in Windows and check for Ctrl + Space conflicts. If insertion stops, use Copy last dictation from the tray. Try Notepad first. Chat editors may handle line breaks differently.
+## Install and try it
 
-## Models
+1. Download **Flow-Setup-x64.exe** from the link above. The GitHub source archives are for building the app yourself.
+2. Run setup on 64-bit Windows. Choose whether Flow should start when you sign in. Setup installs the app for your Windows account, adds desktop and Start menu shortcuts, and includes Phonon 2.5 and the Light cleanup model.
+3. Open **Flow** from the desktop, leave **Light** selected and click **Save**. Flow stays in the notification area near the clock.
+4. Open Notepad and click in a blank document. Hold **Ctrl + Space** and say “Order fifteen, no, fifty units.” Release both keys and keep Notepad focused. With Smart Cleanup enabled, the expected result is “Order 50 units.”
+5. Try a text box in your browser or editor. Press **Esc** during recording to cancel. Recordings stop automatically at **45 seconds**.
 
-Phonon 2.5 recognizes speech in every mode. Flow loads models during recording and releases them after each request.
+The first release is unsigned. Windows may show a publisher warning. Check that the download came from this repository. To verify the file, run the following command in PowerShell from the download folder and compare the result with the checksum in the matching [release notes](https://github.com/ItsAmanPandey/flow/releases).
 
-* **Light** uses OpenWhispr Text Edit 0.8B Q4_K_M with up to two CPU threads. You can allow four threads when CPU load is below 40%, at least 2200 MiB is available and the machine has eight or more logical processors.
-* **Advanced** can take longer and needs more memory. Open the Advanced model menu, download Qwen3.5 2B (1.28 GB), choose Advanced and save. The optional download connects to Hugging Face and Flow verifies its SHA-256 hash.
-* **Optimized** begins with Light. After five seconds of recording it can switch to an installed Advanced model if CPU load and available RAM allow. Without an Advanced model it uses Light.
-* **Import GGUF** copies a trusted local llama.cpp chat model into either cleanup slot. Choose the mode and save. Import checks the header and size. Compatibility and quality vary. Defaults restores the built-in selections and writing instructions.
+~~~powershell
+Get-FileHash .\Flow-Setup-x64.exe -Algorithm SHA256
+~~~
 
-## Writing and recovery
+<details>
+<summary>View the Windows installer</summary>
 
-The editable prompt asks for natural language, preserved names and numbers, no canned introductions, no semicolons or em dashes, and separate bullets for spoken lists. A formatting pass checks ordinal lists after cleanup. Try saying "First, download the installer. Second, choose Light. Third, try dictation in Notepad."
+![Flow Setup welcome screen describing the offline installation and optional Qwen download](docs/setup.jpg)
 
-Review important names and numbers. Cleanup may change meaning. If the model fails or Flow detects a repetitive or incomplete edit, it keeps the original. Check Last run in settings. If the original itself contains excessive repetition, Flow stops insertion. Use Copy original transcript in the tray to retrieve it.
+</details>
 
-Flow keeps the last dictation in memory. It stores preferences in flow-settings.txt and the latest model label and status in cleanup-status.txt. Diagnostics contain no transcript text. Copy commands put text on the Windows clipboard.
+## Choose a cleanup model
 
-Quit Flow from its tray before updating or uninstalling. Removing Flow from Windows Installed apps may leave preferences and imported models under %LOCALAPPDATA%\Programs\Flow.
+Double-click the desktop shortcut or select **Cleanup models** in the tray. **Light** is the default on a new installation. The screenshot shows an existing installation with Qwen selected.
+
+<img src="docs/settings.jpg" alt="Flow settings with Advanced selected, both model selectors, Import GGUF buttons, CPU controls and writing instructions" width="472">
+
+| Mode | What it does | When to use it |
+| --- | --- | --- |
+| **Light** | Runs OpenWhispr Text Edit 0.8B, about 529 MB on disk. Uses up to two CPU threads by default. | Start here for short notes, laptops and machines running virtual machines. |
+| **Advanced** | Uses Qwen3.5 2B or the model you select in the Advanced slot. Qwen adds a 1.28 GB download. | Try this for longer edits if you have spare memory and can tolerate more processing time. |
+| **Optimized** | Starts with Light. After five seconds of speech it may switch to Advanced if that model is installed and CPU and memory allow. | Use this when your workload varies. Without an Advanced model, Flow stays on Light. |
+
+Model file sizes describe disk space. Working memory varies with the model and input. All three modes use **Phonon 2.5** for speech recognition. Changing cleanup models affects how Flow edits the transcript.
+
+### Add Qwen or a local model
+
+- **Qwen**. Open the **Advanced model** menu, choose **Download Qwen3.5 2B**, wait for verification, select **Advanced** or **Optimized**, then click **Save**. This optional download connects to Hugging Face. Flow checks the file size and SHA-256 digest before installing it.
+- **Your own model**. Select **Import GGUF** next to either slot. Choose a trusted, llama.cpp-compatible GGUF chat model, select the mode and save. Flow copies the file into its models folder. The header and size checks cannot establish compatibility or quality. A model with an unsupported chat template may fail.
+- **Restore built-in choices**. Click **Defaults**, review the selections and click **Save**. This also resets the writing instructions. It leaves imported files on disk.
+
+### Reduce processing time
+
+Flow starts loading models while you speak and releases the workers after each request. For less CPU contention, leave Light at two threads. To try faster cleanup, enable **Allow four Light threads when CPU load is low**. Flow requires at least eight logical processors, 2200 MiB of available memory and measured CPU load below 40% to use four threads. The separate thread selector applies to Advanced.
+
+On one laptop, median Light cleanup time over three runs fell from 1.70 to 1.45 seconds for a short passage and from 6.67 to 5.82 seconds for a longer one. These are preloaded cleanup timings only. Recognition, model loading and text insertion add time.
+
+## Control how Flow writes
+
+**Smart Cleanup** in the tray turns the local editor on or off. Turn it off to insert the speech recognizer’s original text. With cleanup on, the editable **Writing instructions for all models** ask Flow to keep your voice, names, numbers and corrections, remove filler words, and avoid canned introductions, semicolons and em dashes.
+
+Try saying “First, download the installer. Second, choose the light model. Third, try dictation in Notepad.”
+
+Both Light and Qwen produced this list in testing.
+
+- Download the installer.
+- Choose the light model.
+- Try dictation in Notepad.
+
+Flow checks spoken list markers after the model finishes. Some chat editors display line breaks differently. Always review important names, amounts and dates.
+
+## Recover text and troubleshoot
+
+| What happened | What to try |
+| --- | --- |
+| Nothing happens when you hold Ctrl + Space | Confirm Flow is in the tray. Close any other app claiming that shortcut. In Windows microphone privacy settings, allow desktop apps to use the microphone. |
+| The words were wrong | Choose **Copy original transcript** in the tray. Compare it with **Copy last dictation** to tell whether the mistake appeared during recognition or editing. |
+| Flow used the original transcript | Open settings and check **Last run**. Low RAM, a worker exit, a timeout or an incomplete or repetitive rewrite can trigger fallback. Try Light or switch back to a built-in model. |
+| The cursor moved or insertion stopped | Refocus the text field and paste the result from **Copy last dictation**. Flow stops automatic insertion if the active window changes. |
+| Long strings of dots appeared | Compare the original with the last dictation in Notepad. Flow rejects excessive repetition in edits and can stop insertion if the original itself repeats. |
+| Recording stopped mid-sentence | The current limit is 45 seconds. Release and start another recording for the next paragraph. |
+
+When [reporting a bug](https://github.com/ItsAmanPandey/flow/issues/new), include your Windows version, destination app, model, approximate recording length and the **Last run** message. Remove private text from examples and screenshots.
+
+## Privacy and local files
+
+Speech recognition and cleanup run locally. Flow keeps the latest original and edited text in memory. **Forget last dictation** clears both from Flow. The copy commands put text on the Windows clipboard, which has its own history settings.
+
+Setup uses the following folder by default.
+
+~~~text
+%LOCALAPPDATA%\Programs\Flow
+~~~
+
+| File or folder | Contents |
+| --- | --- |
+| flow-settings.txt | Selected modes, model paths, CPU settings and your writing instructions |
+| cleanup-status.txt | Last model label and diagnostic status, without the transcript |
+| models | Imported GGUF files |
+| cleanup | Local inference engine, Light model and optional Qwen download |
+| weights | Phonon speech weights |
+
+To update, choose **Quit Flow** from the tray before running the new installer. To uninstall, quit Flow and remove **Flow - local dictation** from Windows Installed apps. Preferences and imported models may remain. Back up any preferences or imported models you want to keep before deleting leftover files.
 
 ## Build from source
 
-Use Windows x64, .NET Framework 4.8, PowerShell, curl.exe and Python 3.13 x64. From the extracted source directory run these commands.
+Install [Git for Windows](https://git-scm.com/downloads/win), [Python 3.13 x64](https://www.python.org/downloads/windows/) and [.NET Framework 4.8](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net48). Use Windows PowerShell with curl.exe available. Allow several GB of free space and internet access for the initial build.
 
-    .\build.ps1
-    python package.py
+~~~powershell
+git clone https://github.com/ItsAmanPandey/flow.git
+cd flow
+.\build.ps1
+python package.py
+~~~
 
-Packaging needs internet and several GB of space. It verifies pinned downloads, adapts the Phonon loader to use NumPy, stages the private runtime, checks worker startup and builds build\Flow-Setup-x64.exe using NSIS. Attach the installer separately to the GitHub release. Keep settings, models and personal recordings out of the repository.
+The first command after entering the folder compiles the Windows app. Packaging downloads and checks pinned dependencies, adapts the Phonon loader to use NumPy, stages a private Python runtime, tests worker startup and builds `build\Flow-Setup-x64.exe` with NSIS. The compiled Flow.exe alone needs the runtime and model directories.
 
-## Attribution
+| Component | Project |
+| --- | --- |
+| Speech recognition | [Fermion Research Phonon 2.5](https://huggingface.co/FermionResearch/Phonon-2.5) and [Fermion Research Python package](https://pypi.org/project/fermion-research/) |
+| Light cleanup | [OpenWhispr Text Edit 0.8B GGUF](https://huggingface.co/OpenWhispr/openwhispr-text-edit-0.8b-GGUF) |
+| Optional Advanced cleanup | [Qwen3.5 2B GGUF by Unsloth](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF) |
+| Local inference | [llama.cpp](https://github.com/ggml-org/llama.cpp), [NumPy](https://numpy.org/) and [python-zstandard](https://pypi.org/project/zstandard/) |
+| Windows setup | [NSIS](https://nsis.sourceforge.io/) |
 
-The Flow application source uses the MIT license. Dependencies and weights have separate terms. See LICENSE.txt, notices and the bundled runtime licenses before redistribution.
+## Licenses and attribution
 
-* [Phonon 2.5](https://huggingface.co/FermionResearch/Phonon-2.5) by Fermion Research, CC BY 4.0 weights. See notices/NOTICE for the underlying Parakeet attribution.
-* [OpenWhispr Text Edit](https://huggingface.co/OpenWhispr/openwhispr-text-edit-0.8b-GGUF), AGPL-3.0.
-* [Optional Qwen3.5 2B GGUF](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF) and [llama.cpp](https://github.com/ggml-org/llama.cpp).
+Flow application source is covered by the [MIT license](LICENSE.txt). Third-party software and model weights have separate terms. See the [notices](notices/), the [Phonon and Parakeet attribution](notices/NOTICE), the [CC BY 4.0 terms](notices/LICENSE-WEIGHTS-CC-BY-4.0.txt), the [OpenWhispr model card](notices/OpenWhispr-README.md) and [AGPL license](notices/OpenWhispr-AGPL.txt), and the licenses in the installed runtime.
