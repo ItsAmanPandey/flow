@@ -1,0 +1,9 @@
+{%- for message in messages -%}
+{{- '<|im_start|>' + message.role + '\n' + message.content + '<|im_end|>\n' -}}
+{%- if message.role == 'system' -%}
+{{- '<|im_start|>user\n<transcript>\nSend 8, no, 12 boxes on Monday, sorry, Tuesday.\n</transcript><|im_end|>\n<|im_start|>assistant\nSend 12 boxes on Tuesday.<|im_end|>\n' -}}
+{%- endif -%}
+{%- endfor -%}
+{%- if add_generation_prompt -%}
+{{- '<|im_start|>assistant\n<think>\n\n</think>\n\n' -}}
+{%- endif -%}
