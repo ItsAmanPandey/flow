@@ -272,9 +272,10 @@ partial class Flow : Form {
         Task<string> output,errors;
         Exception startupError;
         public string Description;
+        readonly string instructions;
         public Editor(Choice choice=null){
             if(choice==null)choice=Pick(prefs,FreeMiB(),100,Environment.ProcessorCount);
-            Description=choice.Label;
+            Description=choice.Label;instructions=choice.Prompt;
             int threads=choice.Threads;
             try{
                 var info=new ProcessStartInfo(@"cleanup\llama-completion.exe",
@@ -300,7 +301,7 @@ partial class Flow : Form {
                     Reason=RepeatedMarks(candidate)?"Repeated punctuation":Regex.Matches(candidate,@"[\p{L}\p{N}]+").Count*5<Regex.Matches(text,@"[\p{L}\p{N}]+").Count*3?"Too many words removed":"Repetitive or unexpected edit";
                     return text;
                 }
-                return FormatEdit(text,result);
+                return FormatEdit(text,result,instructions);
             }catch(Exception ex){
                 Reason=ex is InvalidDataException?ex.Message:
                     proc!=null && proc.HasExited && proc.ExitCode!=0?"Model process exited ("+proc.ExitCode+")":"Cleanup worker error";

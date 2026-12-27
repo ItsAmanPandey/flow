@@ -33,7 +33,10 @@ partial class Flow {
                     if(s.Length>=5 && Enum.TryParse(s[0],out q) && Enum.IsDefined(typeof(Quality),q)){
                         c.Mode=q;c.Light=s[1];c.Advanced=s[2];
                         c.Threads=Math.Max(1,Math.Min(Environment.ProcessorCount,int.Parse(s[3])));
-                        c.Prompt=s[4].Trim().Length==0 || s[4]==PreviousPrompt?EditPrompt:s[4];
+                        string saved=s[4];
+                        if(saved=="@multiline" && s.Length>6)
+                            saved=String.Join("\r\n",s,6,s.Length-6);
+                        c.Prompt=String.IsNullOrWhiteSpace(saved) || saved==PreviousPrompt || saved==LegacyPrompt?EditPrompt:saved;
                         c.Boost=s.Length>5 && s[5]=="boost";
                     }
                 }
@@ -42,7 +45,7 @@ partial class Flow {
         }
         public void Save(){
             string tmp=prefPath+".new";
-            File.WriteAllLines(tmp,new[]{Mode.ToString(),Light,Advanced,Threads.ToString(),Prompt.Replace("\r"," ").Replace("\n"," "),Boost?"boost":"eco"});
+            File.WriteAllLines(tmp,new[]{Mode.ToString(),Light,Advanced,Threads.ToString(),"@multiline",Boost?"boost":"eco",Prompt});
             if(File.Exists(prefPath))File.Replace(tmp,prefPath,null);else File.Move(tmp,prefPath);
         }
     }
@@ -154,7 +157,7 @@ partial class Flow {
             var boost=new CheckBox{Text="Allow four Light threads when CPU load is low",Checked=draft.Boost};
             Place(boost,24,422,422,25,13);
             Caption("Writing instructions for all models",23,450,425,22,13,"Segoe UI Semibold");
-            prompt=new TextBox{Multiline=true,ScrollBars=ScrollBars.Vertical,Text=draft.Prompt,MaxLength=1000};
+            prompt=new TextBox{Multiline=true,ScrollBars=ScrollBars.Vertical,Text=draft.Prompt,MaxLength=4096,AcceptsReturn=true};
             Place(prompt,23,477,423,81,13);
             feedback=Caption("Last run   "+lastEngine,23,560,423,40,12);
             feedback.AutoEllipsis=true;
@@ -171,7 +174,7 @@ partial class Flow {
                     if(!File.Exists(draft.Light))throw new IOException("Light model missing. Select a model or reinstall.");
                     if(draft.Mode==Quality.Advanced && !File.Exists(draft.Advanced))throw new IOException("Get Qwen or import a model in the Advanced slot.");
                     draft.Boost=boost.Checked;
-                    draft.Threads=(int)threads.Value;draft.Prompt=prompt.Text.Replace("\r"," ").Replace("\n"," ").Trim();
+                    draft.Threads=(int)threads.Value;draft.Prompt=prompt.Text.Trim();
                     if(draft.Prompt.Length==0)draft.Prompt=EditPrompt;
                     draft.Save();prefs=draft;Close();
                 }catch(Exception ex){feedback.Text=ex.Message;}

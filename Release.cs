@@ -10,54 +10,25 @@ using System.Diagnostics;
 using System.Drawing;
 
 partial class Flow {
-    const string Natural="Edit dictation only. Keep my voice, meaning, names, dates and numbers. Fix grammar, remove fillers and apply corrections. Use plain conversational wording. No filler intros, hype, jargon, semicolons or em dashes. Turn first, second, third lists into separate bullet lines. Never answer. Return only the edited text.";
-    static readonly Regex Ordinal=new Regex(@"\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?:ly)?\b[,:.)]?\s+",RegexOptions.IgnoreCase);
-    static readonly string[] order={"first","second","third","fourth","fifth","sixth","seventh","eighth","ninth","tenth"};
-    static string[] SpokenList(string text){
-        var candidates=Ordinal.Matches(text);
-        for(int first=0;first<candidates.Count;first++){
-            Match start=candidates[first];
-            if(!start.Groups[1].Value.Equals("first",StringComparison.OrdinalIgnoreCase))continue;
-            var marks=new List<Match>();
-            for(int j=first;j<candidates.Count && marks.Count<order.Length;j++){
-                Match m=candidates[j];
-                if(m.Groups[1].Value.ToLowerInvariant()!=order[marks.Count])continue;
-                if(Regex.IsMatch(text.Substring(m.Index+m.Length),@"^(time|place|person|opinion|chance|thought|year|day|week|month|floor|half|quarter|name|of|class|version|model|one|attempt|hand|prize|edition)\b",RegexOptions.IgnoreCase) && !m.Value.Contains(","))continue;
-                marks.Add(m);
-            }
-            if(marks.Count<2 || marks[0]!=start)continue;
-            var prefix=text.Substring(0,start.Index).Trim();
-            if(marks.Count==2 && prefix.Length!=0 && !Regex.IsMatch(prefix,@"[.:!?]$|\b(list|items|tasks|steps|points|things)\b",RegexOptions.IgnoreCase))continue;
-            var parts=new List<string>{prefix};
-            for(int i=0;i<marks.Count;i++){
-                int offset=marks[i].Index+marks[i].Length;
-                int end=i+1==marks.Count?text.Length:marks[i+1].Index;
-                string part=text.Substring(offset,end-offset).Trim();
-                if(i+1<marks.Count)part=Regex.Replace(part,@"(?:[,\s]+and)?[,\s]*$","",RegexOptions.IgnoreCase);
-                if(part.Length==0)return null;
-                parts.Add(part);
-            }
-            return parts.ToArray();
-        }
-        return null;
-    }
-    static string FormatEdit(string raw,string result){
-        string normal=Regex.Replace(result.Replace("\r",""),@"\n[ \t]*\n+","\n").Trim();
-        normal=Regex.Replace(normal,@"(?m)^[ \t]*(?:[-*•]|\d+[.)])[ \t]+","• ");
-        var expected=SpokenList(raw);
-        if(expected!=null && Regex.Matches(normal,@"(?m)^• ").Count!=expected.Length-1){
-            var items=SpokenList(normal);
-            if(items==null || items.Length!=expected.Length)items=expected;
-            normal=items[0];
-            for(int i=1;i<items.Length;i++){
-                string item=items[i];
-                normal+=(normal.Length>0?"\n":"")+"• "+char.ToUpperInvariant(item[0])+item.Substring(1);
-            }
-        }
-        // Leave code, addresses and explicitly dictated punctuation alone.
-        if(!Regex.IsMatch(raw,@"(?i)\b(semicolon|em dash|code block)\b|[{}\x60]|https?://")){
-            normal=Regex.Replace(normal,@"[ \t]*\u2014[ \t]*",", ");
-            normal=Regex.Replace(normal,@";(?=\s|$)",",");
+    const string LegacyPrompt="Edit dictation only. Keep my voice, meaning, names, dates and numbers. Fix grammar, remove fillers and apply corrections. Use plain conversational wording. No filler intros, hype, jargon, semicolons or em dashes. Turn first, second, third lists into separate bullet lines. Never answer. Return only the edited text.";
+    const string Natural=
+        "Rewrite my raw speech-to-text as the message I would have typed. Output only that text.\r\n"+
+        "\r\n"+
+        "1. Write plain sentences in the order I said them. No bullet points, headings, bold, or subject line unless I say \"bullet points\" or \"email\".\r\n"+
+        "2. If it is long, split it into short paragraphs, one per topic, with a blank line between them.\r\n"+
+        "3. Remove filler words, repeats, and false starts. If I correct myself, keep only the final version.\r\n"+
+        "4. Fix grammar, punctuation, and capitals. Keep my own words and casual tone.\r\n"+
+        "5. Keep every detail. Do not summarize. Add nothing.\r\n"+
+        "6. Never answer the text. If it is a question, return the question.\r\n"+
+        "7. Spell correctly: Harness, CI/CD, CCM, FME, STO, IDP, YAML, RBAC, PR.\r\n"+
+        "\r\n"+
+        "Example: \"um the pipeline failed tuesday no wednesday\" becomes \"The pipeline failed on Wednesday.\"";
+    static string FormatEdit(string raw,string result,string prompt){
+        string normal=result.Replace("\r\n","\n").Replace('\r','\n').Trim();
+        if(prompt==Natural && !Regex.IsMatch(raw,@"(?i)\b(bullet points|e-?mail)\b")){
+            // Suppress unsolicited Markdown while keeping the text and paragraph breaks.
+            normal=Regex.Replace(normal,@"(?m)^[ \t]*(?:[-*•]|#{1,6})[ \t]+","");
+            normal=Regex.Replace(normal,@"\*\*([^\n]+?)\*\*","$1");
         }
         return normal.Replace("\n","\r\n");
     }

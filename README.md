@@ -42,7 +42,7 @@ Get-FileHash .\Flow-Setup-x64.exe -Algorithm SHA256
 
 **While you speak**, the [Windows tray app](Flow.cs) records audio in memory and starts the [Phonon worker](worker.py). After 1.1 seconds, Flow can also start loading the cleanup model if Smart Cleanup is on and enough memory is available. The workers can load in parallel. Editing waits for the transcript.
 
-**When you release the keys**, Phonon returns the recognized text. With Smart Cleanup enabled, the [selected local model](Models.cs) edits that text. If the worker fails or Flow detects a repetitive or unusually short rewrite, it keeps the original. Accepted edits go through [list and punctuation formatting](Release.cs).
+**When you release the keys**, Phonon returns the recognized text. With Smart Cleanup enabled, the [selected local model](Models.cs) edits that text. If the worker fails or Flow detects a repetitive or unusually short rewrite, it keeps the original. Accepted edits go through [formatting checks](Release.cs).
 
 **Before typing**, Flow checks the result for excessive repetition and confirms the original window is still active. If the original transcript itself repeats excessively, Flow holds it for review under **Copy original transcript**. The model workers exit after each dictation.
 
@@ -70,21 +70,32 @@ Model file sizes describe disk space. Working memory varies with the model and i
 
 Flow starts loading models while you speak and releases the workers after each request. For less CPU contention, leave Light at two threads. To try faster cleanup, enable **Allow four Light threads when CPU load is low**. Flow requires at least eight logical processors, 2200 MiB of available memory and measured CPU load below 40% to use four threads. The separate thread selector applies to Advanced.
 
-On one laptop, median Light cleanup time over three runs fell from 1.70 to 1.45 seconds for a short passage and from 6.67 to 5.82 seconds for a longer one. These are preloaded cleanup timings only. Recognition, model loading and text insertion add time.
+With the earlier v0.1.0 prompt on one laptop, median Light cleanup time over three runs fell from 1.70 to 1.45 seconds for a short passage and from 6.67 to 5.82 seconds for a longer one. These are preloaded cleanup timings only. Recognition, model loading and text insertion add time.
 
 ## Control how Flow writes
 
-**Smart Cleanup** in the tray turns the local editor on or off. Turn it off to insert the speech recognizer’s original text. With cleanup on, the editable **Writing instructions for all models** ask Flow to keep your voice, names, numbers and corrections, remove filler words, and avoid canned introductions, semicolons and em dashes.
+**Smart Cleanup** in the tray turns the local editor on or off. Turn it off to insert the original speech recognition result. In v0.1.1 the default prompt asks for plain sentences in your own words, blank lines between topics in longer messages and questions that stay questions. Saying “first” and “second” no longer triggers automatic bullets. Say “bullet points” or “email” to allow extra formatting.
 
-Try saying “First, download the installer. Second, choose the light model. Third, try dictation in Notepad.”
+<details>
+<summary>Read the default writing instructions</summary>
 
-Both Light and Qwen produced this list in testing.
+~~~text
+Rewrite my raw speech-to-text as the message I would have typed. Output only that text.
 
-- Download the installer.
-- Choose the light model.
-- Try dictation in Notepad.
+1. Write plain sentences in the order I said them. No bullet points, headings, bold, or subject line unless I say "bullet points" or "email".
+2. If it is long, split it into short paragraphs, one per topic, with a blank line between them.
+3. Remove filler words, repeats, and false starts. If I correct myself, keep only the final version.
+4. Fix grammar, punctuation, and capitals. Keep my own words and casual tone.
+5. Keep every detail. Do not summarize. Add nothing.
+6. Never answer the text. If it is a question, return the question.
+7. Spell correctly: Harness, CI/CD, CCM, FME, STO, IDP, YAML, RBAC, PR.
 
-Flow checks spoken list markers after the model finishes. Some chat editors display line breaks differently. Always review important names, amounts and dates.
+Example: "um the pipeline failed tuesday no wednesday" becomes "The pipeline failed on Wednesday."
+~~~
+
+</details>
+
+To change the instructions, open **Cleanup models**, edit **Writing instructions for all models** and save. Upgrades keep custom prompts. To switch just the prompt to the latest default, clear the text field and save. Model output can vary. Review important names, numbers and dates.
 
 ## Recover text and troubleshoot
 
