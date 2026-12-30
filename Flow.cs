@@ -71,8 +71,23 @@ partial class Flow : Form {
     Timer tick=new Timer{Interval=35};
     Stopwatch time=new Stopwatch();
 
-    protected override bool ShowWithoutActivation {get{return true;}}
-    protected override CreateParams CreateParams {get{var p=base.CreateParams;p.ExStyle|=0x080800A0;return p;}}
+    // Keep the global hotkey on a stable handle. Give each dictation its own
+    // overlay on the current desktop, independent of the sign-in window.
+    sealed class DictationBar : Form {
+        public DictationBar(){
+            FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;
+            StartPosition=FormStartPosition.Manual;AutoScaleMode=AutoScaleMode.None;
+        }
+        protected override bool ShowWithoutActivation {get{return true;}}
+        protected override CreateParams CreateParams {get{var p=base.CreateParams;p.ExStyle|=0x080800A0;return p;}}
+    }
+    DictationBar bar;
+    long nextPosition;
+    [DllImport("user32")] static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int w,int h,uint flags);
+    [DllImport("user32")] static extern bool IsWindowVisible(IntPtr window);
+    void CloseBar(){
+        if(bar!=null){bar.Dispose();bar=null;}
+    }
     static readonly string startup=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup),"Flow.lnk");
     static void Startup(bool enable){
         dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
@@ -87,7 +102,7 @@ partial class Flow : Form {
         link.Save();
     }
     Flow(){
-        FormBorderStyle=FormBorderStyle.None; ShowInTaskbar=false; TopMost=true;
+        FormBorderStyle=FormBorderStyle.None; ShowInTaskbar=false;
         StartPosition=FormStartPosition.Manual; AutoScaleMode=AutoScaleMode.None;
 
         tray.Text="Flow  |  Hold Ctrl + Space to dictate";
@@ -102,7 +117,7 @@ partial class Flow : Form {
                 evaluatedUpgrade=true;
                 if(prefs.Mode==Quality.Optimized)PrepareEditor(false);
             }
-            if(Visible && time.ElapsedMilliseconds>=nextFrame)PaintBar();
+            if(bar!=null && time.ElapsedMilliseconds>=nextFrame)PaintBar();
             if(GetForegroundWindow()!=target) cancelled=true;
             if(GetAsyncKeyState(27)<0){cancelled=true; Stop(true);}
             else if(mic!=IntPtr.Zero && (GetAsyncKeyState(32)>=0 || GetAsyncKeyState(17)>=0 || time.ElapsedMilliseconds>=45000)) Stop(false);
@@ -150,27 +165,42 @@ partial class Flow : Form {
         level=Math.Max(level*.68f,value);
     }
     bool PaintBar(){
+        if(bar==null || bar.IsDisposed)return false;
+        bool position=time.ElapsedMilliseconds>=nextPosition || !bar.Visible || !IsWindowVisible(bar.Handle);
+        if(position){
+            var area=Screen.FromHandle(target).WorkingArea;
+            scale=Math.Max(1f,GetDpiForWindow(target)/96f);
+            int w=(int)Math.Round(240*scale),h=(int)Math.Round(76*scale);
+            if(bar.WindowState!=FormWindowState.Normal)bar.WindowState=FormWindowState.Normal;
+            bar.Bounds=new Rectangle(area.Left+(area.Width-w)/2,area.Bottom-h-(int)(9*scale),w,h);
+        }
         if(phase==Phase.Recording)Meter();
         nextFrame=time.ElapsedMilliseconds+60;
         using(var bmp=Frame(phase,time.Elapsed.TotalSeconds,level,scale)){
             IntPtr dc=CreateCompatibleDC(IntPtr.Zero),image=bmp.GetHbitmap(Color.FromArgb(0)),before=SelectObject(dc,image);
             try{
-                var start=Point.Empty;var dims=bmp.Size;var dest=Location;
+                var start=Point.Empty;var dims=bmp.Size;var dest=bar.Location;
                 int blend=0x01ff0000;
-                return UpdateLayeredWindow(Handle,IntPtr.Zero,ref dest,ref dims,dc,ref start,0,ref blend,2);
+                if(!UpdateLayeredWindow(bar.Handle,IntPtr.Zero,ref dest,ref dims,dc,ref start,0,ref blend,2))return false;
+                if(position){
+                    if(!bar.Visible)bar.Show();
+                    // HWND_TOPMOST, no move/resize, no focus change, show even after hidden startup.
+                    if(!SetWindowPos(bar.Handle,new IntPtr(-1),0,0,0,0,0x0053))return false;
+                    nextPosition=time.ElapsedMilliseconds+500;
+                }
+                return true;
             }finally{SelectObject(dc,before);DeleteObject(image);DeleteDC(dc);}
         }
     }
     void Badge(Phase state){
         phase=state;
         if(state==Phase.Recording){
+            CloseBar();
             level=.55f;
-            var area=Screen.FromHandle(target).WorkingArea;
-            scale=Math.Max(1f,GetDpiForWindow(target)/96f);
-            Bounds=new Rectangle(area.Left+(area.Width-(int)(240*scale))/2,area.Bottom-(int)(85*scale),(int)(240*scale),(int)(76*scale));
+            bar=new DictationBar();
         }
+        nextPosition=0;
         if(!PaintBar())throw new Exception("Could not show the dictation bar.");
-        if(!Visible)Show();
     }
     void Check(int rc){if(rc!=0)throw new Exception("Microphone error "+rc+". Check the default input and Windows microphone permissions.");}
     protected override void WndProc(ref Message m){
@@ -186,8 +216,8 @@ partial class Flow : Form {
                 Marshal.StructureToPtr(new Header{data=data,length=capacity},header,false);
                 Check(waveInPrepareHeader(mic,header,size));prepared=true;
                 Check(waveInAddBuffer(mic,header,size)); Check(waveInStart(mic));
-                chosen=null;evaluatedUpgrade=false;BeginSample();triedWarm=false;time.Restart();pending=Preload();tick.Start(); Badge(Phase.Recording);
-            } catch(Exception ex){tick.Stop();CancelPreload();Release();busy=false;Tip(ex.Message);}
+                chosen=null;evaluatedUpgrade=false;BeginSample();triedWarm=false;time.Restart();Badge(Phase.Recording);tick.Start();pending=Preload();
+            } catch(Exception ex){tick.Stop();CancelPreload();Release();CloseBar();busy=false;Tip(ex.Message);}
         }
         base.WndProc(ref m);
     }
@@ -237,7 +267,7 @@ partial class Flow : Form {
             if(cancelled || !ActiveTarget(target) || !await TypeText(result,target,()=>cancelled))
                 Tip("Typing stopped. Copy last dictation has the full text.");
         }catch(Exception ex){Tip(ex.Message);}
-        finally{tick.Stop(); CancelPreload(); Release(); Hide();busy=false;}
+        finally{tick.Stop(); CancelPreload(); Release(); CloseBar();busy=false;}
     }
     string original="";
     static readonly string disabled=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"cleanup.off");
@@ -593,16 +623,29 @@ partial class Flow : Form {
                 app.tray.Dispose();return;
             }
             if(args.Length==1 && args[0]=="--bar-test"){
-                app.target=GetForegroundWindow();app.time.Start();
-                for(int i=0;i<3;i++){
-                    app.Badge((Phase)i);
-                    for(int j=0;j<10;j++){
-                        Application.DoEvents();
-                        if(!app.PaintBar() || !app.Visible || GetForegroundWindow()!=app.target)Environment.ExitCode=1;
-                        System.Threading.Thread.Sleep(60);
+                var controller=app.Handle;
+                app.target=GetForegroundWindow();
+                for(int run=0;run<2;run++){
+                    app.time.Restart();
+                    for(int i=0;i<3;i++){
+                        app.Badge((Phase)i);
+                        long initialFrame=app.nextFrame;
+                        if(run==1){
+                            app.bar.Hide();
+                            app.bar.Location=new Point(-20000,-20000);
+                        }
+                        app.tick.Start();
+                        for(int j=0;j<15;j++){
+                            Application.DoEvents();
+                            System.Threading.Thread.Sleep(25);
+                        }
+                        if(app.nextFrame<=initialFrame || !app.bar.Visible || !IsWindowVisible(app.bar.Handle)
+                            || !Screen.FromHandle(app.target).WorkingArea.Contains(app.bar.Bounds)
+                            || app.Handle!=controller || GetForegroundWindow()!=app.target)Environment.ExitCode=1;
                     }
+                    app.tick.Stop();app.CloseBar();
                 }
-                app.Hide();app.tray.Dispose();return;
+                app.tray.Dispose();return;
             }
 #endif
             bool first;
@@ -630,7 +673,7 @@ partial class Flow : Form {
             request.Unregister(null);configureRequest.Unregister(null);
             }
             }
-            app.tick.Stop();app.CancelPreload();app.Release();UnregisterHotKey(app.Handle,1);if(app.panel!=null)app.panel.Dispose();app.tray.Dispose();
+            app.tick.Stop();app.CancelPreload();app.Release();app.CloseBar();UnregisterHotKey(app.Handle,1);if(app.panel!=null)app.panel.Dispose();app.tray.Dispose();
         }
     }
 }
